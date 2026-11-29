@@ -124,7 +124,7 @@ export default function App() {
   const handleApplyNursery = async (e) => {
     e.preventDefault();
     try {
-      const res = await apiRequest('/nurseries/apply', {
+      const res = await apiRequest('/auth/nursery/apply', {
         method: 'POST',
         body: JSON.stringify(applyForm)
       });
@@ -140,7 +140,7 @@ export default function App() {
   const handleLoginNursery = async (e) => {
     e.preventDefault();
     try {
-      const res = await apiRequest('/nurseries/login', {
+      const res = await apiRequest('/auth/nursery/login', {
         method: 'POST',
         body: JSON.stringify(loginForm)
       });
