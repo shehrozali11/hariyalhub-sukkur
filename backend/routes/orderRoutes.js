@@ -4,7 +4,7 @@ const Product = require('../models/Product');
 const { requireAdmin, requireNurseryOwner } = require('../middleware/auth');
 
 const router = express.Router();
-const COMMISSION_RATE = parseFloat(process.env.COMMISSION_RATE || '0.08');
+const COMMISSION_RATE = parseFloat(process.env.COMMISSION_RATE || '0.05');
 
 router.post('/', async (req, res) => {
   try {
@@ -49,11 +49,74 @@ router.get('/my-orders', requireNurseryOwner, async (req, res) => {
   }
 });
 
+router.patch('/my-orders/:id/status', requireNurseryOwner, async (req, res) => {
+  try {
+    const { status } = req.body;
+    const allowed = ['Pending', 'Confirmed', 'Dispatched', 'Delivered', 'Cancelled'];
+    if (!allowed.includes(status)) {
+      return res.status(400).json({ message: 'Invalid order status.' });
+    }
+
+    const order = await Order.findOne({ _id: req.params.id, nursery: req.user.id }).populate(
+      'product',
+      'name category price'
+    );
+    if (!order) return res.status(404).json({ message: 'Order not found for your nursery.' });
+
+    order.status = status;
+    await order.save();
+    res.json({ message: `Order marked as ${status}`, order });
+  } catch (err) {
+    res.status(500).json({ message: 'Error updating order status', error: err.message });
+  }
+});
+
+router.post('/my-orders/settle-commission', requireNurseryOwner, async (req, res) => {
+  try {
+    const { txnId, paymentMethod } = req.body;
+    if (!txnId || !txnId.trim()) {
+      return res.status(400).json({ message: 'Please enter EasyPaisa / JazzCash / Bank Transaction ID.' });
+    }
+
+    const unpaidDelivered = await Order.find({
+      nursery: req.user.id,
+      status: 'Delivered',
+      commissionStatus: 'Unpaid'
+    });
+
+    if (unpaidDelivered.length === 0) {
+      return res.status(400).json({ message: 'No unpaid delivered orders pending for commission settlement.' });
+    }
+
+    const totalDue = unpaidDelivered.reduce((sum, o) => sum + (o.platformCommission || 0), 0);
+
+    await Order.updateMany(
+      { _id: { $in: unpaidDelivered.map((o) => o._id) } },
+      {
+        $set: {
+          commissionStatus: 'Submitted',
+          commissionTxnId: txnId.trim(),
+          commissionPaidMethod: paymentMethod || 'EasyPaisa / JazzCash',
+          commissionSubmittedAt: new Date()
+        }
+      }
+    );
+
+    res.json({
+      message: `Commission settlement of Rs. ${totalDue} submitted for Super Admin verification!`,
+      settledCount: unpaidDelivered.length,
+      totalDue
+    });
+  } catch (err) {
+    res.status(500).json({ message: 'Error submitting commission payment', error: err.message });
+  }
+});
+
 router.get('/admin/all', requireAdmin, async (req, res) => {
   try {
     const orders = await Order.find()
       .populate('product', 'name category')
-      .populate('nursery', 'nurseryName area')
+      .populate('nursery', 'nurseryName ownerName phone area')
       .sort({ createdAt: -1 });
     res.json(orders);
   } catch (err) {
@@ -63,11 +126,40 @@ router.get('/admin/all', requireAdmin, async (req, res) => {
 
 router.patch('/admin/:id/status', requireAdmin, async (req, res) => {
   try {
-    const order = await Order.findByIdAndUpdate(req.params.id, { status: req.body.status }, { new: true });
+    const order = await Order.findByIdAndUpdate(
+      req.params.id,
+      { status: req.body.status },
+      { new: true }
+    )
+      .populate('product', 'name category')
+      .populate('nursery', 'nurseryName ownerName phone area');
     if (!order) return res.status(404).json({ message: 'Order not found' });
     res.json(order);
   } catch (err) {
     res.status(500).json({ message: 'Error updating order status', error: err.message });
+  }
+});
+
+router.patch('/admin/:id/commission-verify', requireAdmin, async (req, res) => {
+  try {
+    const { commissionStatus } = req.body;
+    if (!['Paid', 'Unpaid'].includes(commissionStatus)) {
+      return res.status(400).json({ message: 'Invalid commission status' });
+    }
+    const order = await Order.findByIdAndUpdate(
+      req.params.id,
+      {
+        commissionStatus,
+        commissionPaidAt: commissionStatus === 'Paid' ? new Date() : null
+      },
+      { new: true }
+    )
+      .populate('product', 'name category')
+      .populate('nursery', 'nurseryName ownerName phone area');
+    if (!order) return res.status(404).json({ message: 'Order not found' });
+    res.json(order);
+  } catch (err) {
+    res.status(500).json({ message: 'Error verifying commission', error: err.message });
   }
 });
 

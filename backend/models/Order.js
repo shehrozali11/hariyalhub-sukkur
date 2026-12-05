@@ -11,7 +11,7 @@ const orderSchema = new mongoose.Schema(
     quantity: { type: Number, required: true, min: 1 },
     unitPrice: { type: Number, required: true },
     totalAmount: { type: Number, required: true },
-    commissionRate: { type: Number, default: 0.08 },
+    commissionRate: { type: Number, default: 0.05 },
     platformCommission: { type: Number, required: true },
     nurseryPayout: { type: Number, required: true },
     paymentMethod: { type: String, default: 'Cash on Delivery (COD)' },
@@ -19,7 +19,16 @@ const orderSchema = new mongoose.Schema(
       type: String,
       enum: ['Pending', 'Confirmed', 'Dispatched', 'Delivered', 'Cancelled'],
       default: 'Pending'
-    }
+    },
+    commissionStatus: {
+      type: String,
+      enum: ['Unpaid', 'Submitted', 'Paid'],
+      default: 'Unpaid'
+    },
+    commissionTxnId: { type: String, default: '', trim: true },
+    commissionPaidMethod: { type: String, default: '', trim: true },
+    commissionSubmittedAt: { type: Date },
+    commissionPaidAt: { type: Date }
   },
   { timestamps: true }
 );

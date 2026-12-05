@@ -1,12 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import {
   Sprout, Store, ShoppingBag, Sun, MessageCircle, Search,
-  MapPin, Phone, Plus, Trash2, CheckCircle2, LogOut, Send, X
+  MapPin, Phone, Plus, Trash2, CheckCircle2, LogOut, Send, X, Wallet, BadgeCheck
 } from 'lucide-react';
 import { apiRequest } from './api';
 
 const FALLBACK_IMG =
   'https://images.unsplash.com/photo-1416879595882-3373a0480b5b?auto=format&fit=crop&w=800&q=80';
+
+const PLATFORM_PAYMENT_INFO = {
+  accountTitle: 'Shehroz Ali (HariyalHub Sukkur)',
+  easypaisa: '0332-0319816',
+  jazzcash: '0332-0319816'
+};
 
 export default function App() {
   const [tab, setTab] = useState('marketplace');
@@ -36,6 +42,8 @@ export default function App() {
   const [portalMessage, setPortalMessage] = useState({ type: '', text: '' });
   const [myListings, setMyListings] = useState([]);
   const [myOrders, setMyOrders] = useState([]);
+  const [settleForm, setSettleForm] = useState({ paymentMethod: 'EasyPaisa', txnId: '' });
+  const [settleNotice, setSettleNotice] = useState({ type: '', text: '' });
   const [newItem, setNewItem] = useState({
     name: '', category: 'Indoor Plants', price: '', stock: 20,
     spaceSuitability: 'Balcony / Partial Sun', season: 'All Seasons',
@@ -206,6 +214,37 @@ export default function App() {
     loadPublicData();
   };
 
+  const handleOwnerOrderStatus = async (orderId, newStatus) => {
+    try {
+      const res = await apiRequest(`/orders/my-orders/${orderId}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: newStatus })
+      });
+      setMyOrders((prev) => prev.map((o) => (o._id === orderId ? res.order : o)));
+      if (selectedOrder && selectedOrder._id === orderId) {
+        setSelectedOrder(res.order);
+      }
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  const handleSettleCommission = async (e) => {
+    e.preventDefault();
+    setSettleNotice({ type: '', text: '' });
+    try {
+      const res = await apiRequest('/orders/my-orders/settle-commission', {
+        method: 'POST',
+        body: JSON.stringify(settleForm)
+      });
+      setSettleNotice({ type: 'success', text: res.message });
+      setSettleForm({ paymentMethod: 'EasyPaisa', txnId: '' });
+      loadOwnerDashboard();
+    } catch (err) {
+      setSettleNotice({ type: 'error', text: err.message });
+    }
+  };
+
   const handleSendChat = async (e) => {
     e.preventDefault();
     if (!chatInput.trim()) return;
@@ -225,6 +264,16 @@ export default function App() {
       ]);
     }
   };
+
+  const deliveredOrders = myOrders.filter((o) => o.status === 'Delivered');
+  const totalCodCollected = deliveredOrders.reduce((sum, o) => sum + o.totalAmount, 0);
+  const netNurseryEarnings = deliveredOrders.reduce((sum, o) => sum + o.nurseryPayout, 0);
+  const unpaidCommissionDue = deliveredOrders
+    .filter((o) => (o.commissionStatus || 'Unpaid') === 'Unpaid')
+    .reduce((sum, o) => sum + o.platformCommission, 0);
+  const submittedCommissionPendingVerify = deliveredOrders
+    .filter((o) => o.commissionStatus === 'Submitted')
+    .reduce((sum, o) => sum + o.platformCommission, 0);
 
   return (
     <div className="min-h-screen bg-stone-50 text-stone-800">
@@ -553,6 +602,71 @@ export default function App() {
                   </div>
                 ) : (
                   <>
+                    <div className="bg-white border border-stone-200 rounded-2xl p-6 space-y-4">
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-lg font-bold flex items-center gap-2">
+                          <Wallet className="w-5 h-5 text-emerald-700" /> COD Earnings & 5% Platform Commission Ledger
+                        </h3>
+                        <span className="text-xs bg-emerald-50 text-emerald-800 px-3 py-1 rounded-full font-semibold">
+                          5% Fee applies only on Delivered orders
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div className="bg-stone-50 border border-stone-200 p-4 rounded-xl">
+                          <p className="text-xs text-stone-500">Delivered COD Sales</p>
+                          <p className="text-2xl font-bold text-stone-900 mt-1">Rs. {totalCodCollected.toLocaleString()}</p>
+                          <p className="text-[11px] text-emerald-700 mt-0.5">Your 95% Net Share: Rs. {netNurseryEarnings.toLocaleString()}</p>
+                        </div>
+                        <div className="bg-amber-50/70 border border-amber-200 p-4 rounded-xl">
+                          <p className="text-xs text-amber-900 font-medium">5% Commission Due to HariyalHub</p>
+                          <p className="text-2xl font-bold text-amber-800 mt-1">Rs. {unpaidCommissionDue.toLocaleString()}</p>
+                          <p className="text-[11px] text-amber-700 mt-0.5">Collected by you via COD</p>
+                        </div>
+                        <div className="bg-emerald-50/70 border border-emerald-200 p-4 rounded-xl">
+                          <p className="text-xs text-emerald-900 font-medium">Submitted (Pending Admin Check)</p>
+                          <p className="text-2xl font-bold text-emerald-800 mt-1">Rs. {submittedCommissionPendingVerify.toLocaleString()}</p>
+                          <p className="text-[11px] text-emerald-700 mt-0.5">Awaiting Super Admin verification</p>
+                        </div>
+                      </div>
+
+                      {unpaidCommissionDue > 0 && (
+                        <div className="bg-stone-50 border border-stone-200 rounded-xl p-4 space-y-3">
+                          <p className="text-xs text-stone-700">
+                            <strong>How to Settle 5% Commission:</strong> Send <strong>Rs. {unpaidCommissionDue.toLocaleString()}</strong> via EasyPaisa / JazzCash to{' '}
+                            <span className="font-mono font-bold text-emerald-800">{PLATFORM_PAYMENT_INFO.easypaisa}</span> ({PLATFORM_PAYMENT_INFO.accountTitle}) and submit your Transaction ID (TID) below:
+                          </p>
+                          <form onSubmit={handleSettleCommission} className="flex flex-wrap gap-2">
+                            <select
+                              value={settleForm.paymentMethod}
+                              onChange={(e) => setSettleForm({ ...settleForm, paymentMethod: e.target.value })}
+                              className="border border-stone-300 rounded-lg px-3 py-2 text-xs bg-white"
+                            >
+                              <option value="EasyPaisa">EasyPaisa</option>
+                              <option value="JazzCash">JazzCash</option>
+                              <option value="Bank Transfer">Bank Transfer</option>
+                            </select>
+                            <input
+                              required
+                              placeholder="Enter Transaction ID (e.g. TID 123456789)"
+                              value={settleForm.txnId}
+                              onChange={(e) => setSettleForm({ ...settleForm, txnId: e.target.value })}
+                              className="flex-1 min-w-[200px] border border-stone-300 rounded-lg px-3 py-2 text-xs bg-white"
+                            />
+                            <button type="submit" className="bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5">
+                              <BadgeCheck className="w-4 h-4" /> Submit 5% Commission Proof
+                            </button>
+                          </form>
+                        </div>
+                      )}
+
+                      {settleNotice.text && (
+                        <div className={`p-3 rounded-xl text-xs ${settleNotice.type === 'success' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-red-50 text-red-800 border border-red-200'}`}>
+                          {settleNotice.text}
+                        </div>
+                      )}
+                    </div>
+
                     <form onSubmit={handleAddItem} className="bg-white border border-stone-200 rounded-2xl p-6 space-y-4">
                       <h3 className="text-lg font-bold flex items-center gap-2">
                         <Plus className="w-5 h-5 text-emerald-700" /> List New Plant, Seed, or Fertilizer
@@ -622,7 +736,8 @@ export default function App() {
                     </div>
 
                     <div className="bg-white border border-stone-200 rounded-2xl p-6">
-                      <h3 className="text-lg font-bold mb-4">Orders Received ({myOrders.length})</h3>
+                      <h3 className="text-lg font-bold mb-1">Orders Received & Delivery Management ({myOrders.length})</h3>
+                      <p className="text-xs text-stone-500 mb-4">Update order progress as you prepare and deliver plants in Sukkur.</p>
                       {myOrders.length === 0 ? (
                         <p className="text-sm text-stone-500">No orders placed yet.</p>
                       ) : (
@@ -631,22 +746,50 @@ export default function App() {
                             <div
                               key={o._id}
                               onClick={() => setSelectedOrder(o)}
-                              className="cursor-pointer border border-stone-200 hover:border-emerald-500 hover:bg-emerald-50/30 p-3.5 rounded-xl text-sm flex flex-wrap justify-between items-center gap-2 transition"
+                              className="cursor-pointer border border-stone-200 hover:border-emerald-500 hover:bg-emerald-50/30 p-3.5 rounded-xl text-sm flex flex-wrap justify-between items-center gap-3 transition"
                             >
                               <div>
-                                <p className="font-bold text-stone-900">
-                                  {o.orderCode} — {o.product?.name || 'Plant / Seed Item'} (x{o.quantity})
-                                </p>
-                                <p className="text-xs text-stone-600 mt-0.5">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <p className="font-bold text-stone-900">
+                                    {o.orderCode} — {o.product?.name || 'Plant / Seed Item'} (x{o.quantity})
+                                  </p>
+                                  <span className={`text-[11px] px-2.5 py-0.5 rounded-full font-semibold ${
+                                    o.status === 'Delivered' ? 'bg-emerald-100 text-emerald-800' :
+                                    o.status === 'Cancelled' ? 'bg-red-100 text-red-800' :
+                                    o.status === 'Dispatched' ? 'bg-sky-100 text-sky-800' : 'bg-amber-100 text-amber-800'
+                                  }`}>
+                                    {o.status}
+                                  </span>
+                                  {o.status === 'Delivered' && (
+                                    <span className={`text-[11px] px-2 py-0.5 rounded-full font-semibold ${
+                                      o.commissionStatus === 'Paid' ? 'bg-emerald-100 text-emerald-800' :
+                                      o.commissionStatus === 'Submitted' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800'
+                                    }`}>
+                                      5% Fee: {o.commissionStatus || 'Unpaid'}
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-xs text-stone-600 mt-1">
                                   {o.customerName} ({o.customerPhone}) • {o.deliveryAddress}
                                 </p>
                               </div>
-                              <div className="text-right">
-                                <p className="font-bold text-emerald-800">Net Payout: Rs. {o.nurseryPayout}</p>
-                                <p className="text-xs text-stone-500">Total Rs. {o.totalAmount} (8% Fee: Rs. {o.platformCommission})</p>
-                                <span className="inline-block mt-1 text-[11px] font-semibold text-emerald-700 underline">
-                                  Click to View Full Details →
-                                </span>
+
+                              <div className="flex items-center gap-3" onClick={(e) => e.stopPropagation()}>
+                                <div className="text-right">
+                                  <p className="font-bold text-emerald-800">Net: Rs. {o.nurseryPayout}</p>
+                                  <p className="text-[11px] text-stone-500">COD: Rs. {o.totalAmount} (5% Fee: Rs. {o.platformCommission})</p>
+                                </div>
+                                <select
+                                  value={o.status}
+                                  onChange={(e) => handleOwnerOrderStatus(o._id, e.target.value)}
+                                  className="border border-stone-300 bg-white rounded-lg px-2.5 py-1.5 text-xs font-semibold text-stone-800"
+                                >
+                                  <option value="Pending">Pending</option>
+                                  <option value="Confirmed">Confirmed</option>
+                                  <option value="Dispatched">Dispatched</option>
+                                  <option value="Delivered">Delivered</option>
+                                  <option value="Cancelled">Cancelled</option>
+                                </select>
                               </div>
                             </div>
                           ))}
@@ -669,9 +812,17 @@ export default function App() {
                 <span className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Customer Order Details</span>
                 <h3 className="text-lg font-bold text-stone-900">{selectedOrder.orderCode}</h3>
               </div>
-              <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">
-                {selectedOrder.status || 'Confirmed (COD)'}
-              </span>
+              <select
+                value={selectedOrder.status}
+                onChange={(e) => handleOwnerOrderStatus(selectedOrder._id, e.target.value)}
+                className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-50 border border-amber-300 text-amber-900"
+              >
+                <option value="Pending">Pending</option>
+                <option value="Confirmed">Confirmed</option>
+                <option value="Dispatched">Dispatched</option>
+                <option value="Delivered">Delivered</option>
+                <option value="Cancelled">Cancelled</option>
+              </select>
             </div>
 
             <div className="flex items-center gap-3 bg-stone-50 p-3 rounded-xl border border-stone-100">
@@ -711,15 +862,15 @@ export default function App() {
 
             <div className="bg-emerald-50/70 border border-emerald-100 rounded-xl p-3 space-y-1 text-xs">
               <div className="flex justify-between text-stone-600">
-                <span>Gross Order Amount (x{selectedOrder.quantity}):</span>
+                <span>COD Collected from Customer (x{selectedOrder.quantity}):</span>
                 <span>Rs. {selectedOrder.totalAmount}</span>
               </div>
               <div className="flex justify-between text-stone-600">
-                <span>HariyalHub Platform Fee (8%):</span>
+                <span>HariyalHub Platform Fee (5%):</span>
                 <span>- Rs. {selectedOrder.platformCommission}</span>
               </div>
               <div className="flex justify-between font-bold text-sm text-emerald-900 border-t border-emerald-200 pt-1.5 mt-1">
-                <span>Your Net Nursery Payout:</span>
+                <span>Your Net Nursery Earnings (95%):</span>
                 <span>Rs. {selectedOrder.nurseryPayout}</span>
               </div>
             </div>

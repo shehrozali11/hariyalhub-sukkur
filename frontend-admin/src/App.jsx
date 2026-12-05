@@ -1,14 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import {
   ShieldCheck, Store, CheckCircle, XCircle, Star, Trash2,
-  Package, ShoppingCart, LogOut, RefreshCw, Sun, Plus, ExternalLink
+  Package, ShoppingCart, LogOut, RefreshCw, Sun, Plus, ExternalLink, BadgeCheck
 } from 'lucide-react';
 import { adminRequest } from './api';
 
 export default function App() {
   const [token, setToken] = useState(() => localStorage.getItem('hh_admin_token') || '');
   const [email, setEmail] = useState('admin@hariyalhub.pk');
-  const [password, setPassword] = useState('admin123');
+  const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
 
   const [section, setSection] = useState('nurseries');
@@ -91,6 +91,14 @@ export default function App() {
     fetchAllAdminData();
   };
 
+  const handleVerifyCommission = async (id, commissionStatus) => {
+    await adminRequest(`/orders/admin/${id}/commission-verify`, {
+      method: 'PATCH',
+      body: JSON.stringify({ commissionStatus })
+    });
+    fetchAllAdminData();
+  };
+
   const handleAddGuide = async (e) => {
     e.preventDefault();
     const instructions = newGuide.instructionsText.split('\n').map((s) => s.trim()).filter(Boolean);
@@ -136,11 +144,11 @@ export default function App() {
           <div className="space-y-3">
             <div>
               <label className="text-xs text-slate-400 block mb-1">Admin Email</label>
-              <input value={email} onChange={(e) => setEmail(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-sm" />
+              <input value={email} onChange={(e) => setEmail(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-sm text-white" />
             </div>
             <div>
               <label className="text-xs text-slate-400 block mb-1">Admin Password</label>
-              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-sm" />
+              <input type="password" placeholder="Enter Super Admin Password" value={password} onChange={(e) => setPassword(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-sm text-white" />
             </div>
           </div>
 
@@ -153,8 +161,14 @@ export default function App() {
   }
 
   const pendingCount = nurseries.filter((n) => n.status === 'pending').length;
-  const totalSales = orders.reduce((sum, o) => sum + o.totalAmount, 0);
-  const totalCommission = orders.reduce((sum, o) => sum + o.platformCommission, 0);
+  const deliveredOrders = orders.filter((o) => o.status === 'Delivered');
+  const totalSales = deliveredOrders.reduce((sum, o) => sum + o.totalAmount, 0);
+  const collectedCommission = deliveredOrders
+    .filter((o) => o.commissionStatus === 'Paid')
+    .reduce((sum, o) => sum + o.platformCommission, 0);
+  const pendingCommission = deliveredOrders
+    .filter((o) => o.commissionStatus !== 'Paid')
+    .reduce((sum, o) => sum + o.platformCommission, 0);
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
@@ -163,11 +177,11 @@ export default function App() {
           <ShieldCheck className="w-7 h-7 text-emerald-400" />
           <div>
             <h1 className="font-bold text-lg">HariyalHub Super Admin Portal</h1>
-            <p className="text-xs text-slate-400">Approve Nurseries • Moderate Catalog • Manage Season Guides • Track 8% Commission</p>
+            <p className="text-xs text-slate-400">Approve Nurseries • Moderate Catalog • Manage Season Guides • Collect 5% COD Commission</p>
           </div>
         </div>
         <div className="flex items-center gap-3">
-          <a href="http://localhost:5173" target="_blank" rel="noreferrer" className="bg-slate-800 hover:bg-slate-700 px-3 py-2 rounded-lg text-xs flex items-center gap-1.5">
+          <a href="https://hariyalhub-sukkur-x3ei.vercel.app" target="_blank" rel="noreferrer" className="bg-slate-800 hover:bg-slate-700 px-3 py-2 rounded-lg text-xs flex items-center gap-1.5">
             Open Main Website <ExternalLink className="w-3.5 h-3.5" />
           </a>
           <button onClick={fetchAllAdminData} className="bg-slate-800 hover:bg-slate-700 px-3 py-2 rounded-lg text-xs flex items-center gap-1.5">
@@ -186,16 +200,16 @@ export default function App() {
             <p className="text-3xl font-bold text-amber-400 mt-1">{pendingCount}</p>
           </div>
           <div className="bg-slate-900 border border-slate-800 p-5 rounded-2xl">
-            <p className="text-xs text-slate-400">Total Listed Plants & Seeds</p>
-            <p className="text-3xl font-bold text-emerald-400 mt-1">{products.length}</p>
-          </div>
-          <div className="bg-slate-900 border border-slate-800 p-5 rounded-2xl">
-            <p className="text-xs text-slate-400">Gross Marketplace Sales</p>
+            <p className="text-xs text-slate-400">Delivered COD Sales</p>
             <p className="text-3xl font-bold text-white mt-1">Rs. {totalSales.toLocaleString()}</p>
           </div>
           <div className="bg-slate-900 border border-slate-800 p-5 rounded-2xl">
-            <p className="text-xs text-slate-400">HariyalHub Revenue (8% Fee)</p>
-            <p className="text-3xl font-bold text-cyan-400 mt-1">Rs. {totalCommission.toLocaleString()}</p>
+            <p className="text-xs text-slate-400">5% Commission Receivable</p>
+            <p className="text-3xl font-bold text-amber-400 mt-1">Rs. {pendingCommission.toLocaleString()}</p>
+          </div>
+          <div className="bg-slate-900 border border-slate-800 p-5 rounded-2xl">
+            <p className="text-xs text-slate-400">5% Commission Collected</p>
+            <p className="text-3xl font-bold text-emerald-400 mt-1">Rs. {collectedCommission.toLocaleString()}</p>
           </div>
         </div>
 
@@ -207,7 +221,7 @@ export default function App() {
             <Package className="w-4 h-4" /> Plants & Seeds Moderation ({products.length})
           </button>
           <button onClick={() => setSection('orders')} className={`px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 ${section === 'orders' ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-slate-300'}`}>
-            <ShoppingCart className="w-4 h-4" /> Orders & Commissions ({orders.length})
+            <ShoppingCart className="w-4 h-4" /> Orders & 5% Commissions ({orders.length})
           </button>
           <button onClick={() => setSection('guides')} className={`px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 ${section === 'guides' ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-slate-300'}`}>
             <Sun className="w-4 h-4" /> Season Guides ({guides.length})
@@ -276,23 +290,57 @@ export default function App() {
 
         {section === 'orders' && (
           <div className="space-y-4">
-            <h2 className="text-lg font-bold">Customer Orders & 8% Commission Ledger</h2>
+            <h2 className="text-lg font-bold">Customer COD Orders & 5% Commission Collection Ledger</h2>
             {orders.map((o) => (
               <div key={o._id} className="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-wrap justify-between items-center gap-4">
-                <div>
-                  <p className="font-bold text-white">{o.orderCode} — {o.product?.name} (x{o.quantity})</p>
-                  <p className="text-xs text-slate-400">Nursery: {o.nursery?.nurseryName} • Customer: {o.customerName} ({o.customerPhone}) • {o.deliveryAddress}</p>
-                  <p className="text-xs text-emerald-400 mt-1">
-                    Order Total: Rs. {o.totalAmount} | HariyalHub 8% Commission: Rs. {o.platformCommission} | Nursery Payout: Rs. {o.nurseryPayout}
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-bold text-white">{o.orderCode} — {o.product?.name} (x{o.quantity})</p>
+                    <span className={`text-[11px] px-2.5 py-0.5 rounded-full font-semibold ${
+                      o.status === 'Delivered' ? 'bg-emerald-500/20 text-emerald-300' :
+                      o.status === 'Cancelled' ? 'bg-red-500/20 text-red-300' : 'bg-sky-500/20 text-sky-300'
+                    }`}>
+                      Order: {o.status}
+                    </span>
+                    {o.status === 'Delivered' && (
+                      <span className={`text-[11px] px-2.5 py-0.5 rounded-full font-semibold ${
+                        o.commissionStatus === 'Paid' ? 'bg-emerald-500/20 text-emerald-300' :
+                        o.commissionStatus === 'Submitted' ? 'bg-amber-500/20 text-amber-300' : 'bg-rose-500/20 text-rose-300'
+                      }`}>
+                        5% Fee: {o.commissionStatus || 'Unpaid'}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-400">
+                    Nursery: <span className="text-slate-200">{o.nursery?.nurseryName}</span> ({o.nursery?.phone}) • Customer: {o.customerName} ({o.customerPhone}) • {o.deliveryAddress}
                   </p>
+                  <p className="text-xs text-emerald-400">
+                    COD Total: Rs. {o.totalAmount} | HariyalHub 5% Fee: Rs. {o.platformCommission} | Nursery Keeps (95%): Rs. {o.nurseryPayout}
+                  </p>
+                  {o.commissionTxnId && (
+                    <p className="text-xs text-amber-300">
+                      Payment Proof: {o.commissionPaidMethod} • TID: <span className="font-mono font-bold">{o.commissionTxnId}</span>
+                    </p>
+                  )}
                 </div>
-                <select value={o.status} onChange={(e) => handleOrderStatus(o._id, e.target.value)} className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs">
-                  <option>Pending</option>
-                  <option>Confirmed</option>
-                  <option>Dispatched</option>
-                  <option>Delivered</option>
-                  <option>Cancelled</option>
-                </select>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {o.status === 'Delivered' && o.commissionStatus !== 'Paid' && (
+                    <button
+                      onClick={() => handleVerifyCommission(o._id, 'Paid')}
+                      className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-1"
+                    >
+                      <BadgeCheck className="w-4 h-4" /> Verify 5% Paid
+                    </button>
+                  )}
+                  <select value={o.status} onChange={(e) => handleOrderStatus(o._id, e.target.value)} className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
+                    <option>Pending</option>
+                    <option>Confirmed</option>
+                    <option>Dispatched</option>
+                    <option>Delivered</option>
+                    <option>Cancelled</option>
+                  </select>
+                </div>
               </div>
             ))}
           </div>
